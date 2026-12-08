@@ -5,6 +5,9 @@ on:
     branches:
       - main
 
+env:
+  IMAGE: als098/devops-demo-app
+
 jobs:
   deploy:
     runs-on: self-hosted
@@ -13,10 +16,27 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
       - name: Build Docker Image
         run: |
-          docker build -t als098/devops-demo-app:latest .
+          docker build -t $IMAGE:${{ github.sha }} -t $IMAGE:latest .
 
       - name: Push Docker Image
         run: |
-          docker push als098/devops-demo-app:latest
+          docker push $IMAGE:${{ github.sha }}
+          docker push $IMAGE:latest
+
+      - name: Deploy to k3s
+        run: |
+          sed -i "s|image: als098/devops-demo-app:.*|image: $IMAGE:${{ github.sha }}|" k8s/deployment.yaml
+          sudo kubectl apply -f k8s/
+          sudo kubectl rollout status deployment/devops-demo --timeout=120s
+
+      - name: Show Pods
+        run: |
+          kubectl get pods -l app=devops-demo -o wide
