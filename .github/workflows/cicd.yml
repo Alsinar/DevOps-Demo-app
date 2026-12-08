@@ -9,8 +9,9 @@ env:
   IMAGE: als098/devops-demo-app
 
 jobs:
-  deploy:
-    runs-on: self-hosted
+  # Corre nos servidores do GitHub (internet rápida)
+  build:
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
@@ -31,12 +32,26 @@ jobs:
           docker push $IMAGE:${{ github.sha }}
           docker push $IMAGE:latest
 
+  # Corre no teu runner, só depois do build terminar
+  deploy:
+    needs: build
+    runs-on: self-hosted
+
+    steps:
+      # Checkout com git: o runner não precisa de baixar nenhuma action
+      - name: Checkout Repository
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          git init -q .
+          git fetch -q --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q --force FETCH_HEAD
+
       - name: Deploy to k3s
         run: |
           sed -i "s|image: als098/devops-demo-app:.*|image: $IMAGE:${{ github.sha }}|" k8s/deployment.yaml
           sudo kubectl apply -f k8s/
-          sudo kubectl rollout status deployment/devops-demo --timeout=120s
+          sudo kubectl rollout status deployment/devops-demo --timeout=600s
 
       - name: Show Pods
         run: |
-          kubectl get pods -l app=devops-demo -o wide
+          sudo kubectl get pods -l app=devops-demo -o wide
