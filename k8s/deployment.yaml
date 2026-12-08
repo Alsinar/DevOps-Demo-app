@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
       - name: devops-demo
-        image: als098/devops-demo:latest
+        image: als098/devops-demo-app:latest
 
         imagePullPolicy: Always
 
