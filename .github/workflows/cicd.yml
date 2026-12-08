@@ -37,6 +37,9 @@ jobs:
     needs: build
     runs-on: self-hosted
 
+    env:
+      KUBECONFIG: ${{ github.workspace }}/../kubeconfig
+
     steps:
       # Checkout com git: o runner não precisa de baixar nenhuma action
       - name: Checkout Repository
@@ -46,12 +49,27 @@ jobs:
           git fetch -q --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout -q --force FETCH_HEAD
 
+      # O acesso ao k3s vem do secret KUBE_CONFIG (sem sudo)
+      - name: Set up kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          printf '%s\n' "$KUBE_CONFIG" > "$KUBECONFIG"
+          chmod 600 "$KUBECONFIG"
+          kubectl get nodes
+
       - name: Deploy to k3s
         run: |
           sed -i "s|image: als098/devops-demo-app:.*|image: $IMAGE:${{ github.sha }}|" k8s/deployment.yaml
-          sudo kubectl apply -f k8s/
-          sudo kubectl rollout status deployment/devops-demo --timeout=600s
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/devops-demo --timeout=600s
 
       - name: Show Pods
         run: |
-          sudo kubectl get pods -l app=devops-demo -o wide
+          kubectl get pods -l app=devops-demo -o wide
+
+      # Apaga o kubeconfig do disco no fim, mesmo se algo falhar
+      - name: Cleanup kubeconfig
+        if: always()
+        run: |
+          rm -f "$KUBECONFIG"
